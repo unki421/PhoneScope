@@ -1,8 +1,11 @@
+from html import escape
+
 from aiogram import Router
 from aiogram.filters import Command
 from aiogram.types import Message
 
 from core.telegram_username import public_profile_link
+from sources.telegram_public import fetch_public_channel_preview
 
 router = Router()
 
@@ -22,8 +25,23 @@ async def username_command(message: Message) -> None:
         )
         return
 
-    await message.answer(
-        f"<b>Публичная ссылка:</b> {link}\n\n"
-        "Это только ссылка на профиль. Telegram не предоставляет через неё историю имён, "
-        "скрытую почту, номер телефона, данные регистрации или список связанных аккаунтов."
-    )
+    username = parts[1].strip().lstrip("@")
+    preview = await fetch_public_channel_preview(username)
+    lines = [f"<b>Публичная ссылка:</b> {escape(link)}"]
+
+    if preview:
+        lines.append("\n<b>Открытая страница Telegram:</b>")
+        if preview.get("title"):
+            lines.append(f"<b>Название:</b> {escape(preview['title'])}")
+        if preview.get("description"):
+            lines.append(f"<b>Описание:</b> {escape(preview['description'])}")
+        lines.append(f"<b>Тип страницы:</b> {escape(preview.get('type') or 'не указан')}")
+        lines.append("\nДанные взяты только из общедоступного предпросмотра канала/публичной страницы.")
+    else:
+        lines.append(
+            "\nПубличный предпросмотр канала не найден или недоступен. "
+            "Для обычных личных профилей Telegram не предоставляет боту публичный "
+            "список участников, историю username, телефон, email или связанные аккаунты."
+        )
+
+    await message.answer("\n".join(lines), disable_web_page_preview=True)
