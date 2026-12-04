@@ -1,0 +1,74 @@
+name: PhoneScope Bot
+
+on:
+  workflow_dispatch:
+  schedule:
+    # GitHub cron uses UTC. These are the possible UTC hours for
+    # 04:00, 10:00, 16:00 and 22:00 in Europe/Kyiv across DST.
+    - cron: "0 1,2,7,8,13,14,19,20 * * *"
+
+concurrency:
+  group: phonescope-bot
+  cancel-in-progress: true
+
+jobs:
+  run-bot:
+    # Leave room below GitHub's six-hour job limit.
+    timeout-minutes: 350
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Check Kyiv schedule slot
+        if: github.event_name == 'schedule'
+        run: |
+          HOUR="$(TZ=Europe/Kyiv date +%H)"
+          case "$HOUR" in
+            04|10|16|22) echo "Starting scheduled run at ${HOUR}:00 Kyiv time." ;;
+            *) echo "This UTC trigger is not a Kyiv restart slot; exiting."; exit 0 ;;
+          esac
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Restore lookup history database
+        uses: actions/cache@v4
+        with:
+          path: data/phonescope.sqlite3
+          key: phonescope-db-${{ github.run_id }}
+          restore-keys: |
+            phonescope-db-
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Run PhoneScope bot
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          HISTORY_HASH_KEY: ${{ secrets.HISTORY_HASH_KEY }}
+          DATABASE_PATH: data/phonescope.sqlite3
+          LOOKUP_COOLDOWN_SECONDS: "5"
+        run: |
+          if [ -z "$BOT_TOKEN" ]; then
+            echo "::error::Add BOT_TOKEN in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          if [ -z "$HISTORY_HASH_KEY" ]; then
+            echo "::error::Add HISTORY_HASH_KEY in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
+          set +e
+          timeout --signal=TERM --kill-after=30s 5h45m python main.py
+          status=$?
+          set -e
+
+          if [ "$status" -eq 124 ] || [ "$status" -eq 143 ]; then
+            echo "Scheduled rotation complete; next run will start the bot again."
+            exit 0
+          fi
+          exit "$status"
