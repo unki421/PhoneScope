@@ -1,0 +1,10 @@
+services:
+  phonescope:
+    build: .
+    container_name: phonescope-bot
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - phonescope-data:/app/data
+volumes:
+  phonescope-data:
