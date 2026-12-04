@@ -3,31 +3,48 @@ name: PhoneScope Bot
 on:
   workflow_dispatch:
   schedule:
-    # GitHub cron uses UTC. These are the possible UTC hours for
-    # 04:00, 10:00, 16:00 and 22:00 in Europe/Kyiv across DST.
+    # UTC candidates for 04:00, 10:00, 16:00 and 22:00 Europe/Kyiv,
+    # accounting for winter and summer time. The gate below selects the right one.
     - cron: "0 1,2,7,8,13,14,19,20 * * *"
 
-concurrency:
-  group: phonescope-bot
-  cancel-in-progress: true
-
 jobs:
+  schedule-gate:
+    runs-on: ubuntu-latest
+    outputs:
+      should_run: ${{ steps.gate.outputs.should_run }}
+    steps:
+      - name: Check whether this is a Kyiv restart slot
+        id: gate
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          HOUR="$(TZ=Europe/Kyiv date +%H)"
+          case "$HOUR" in
+            04|10|16|22)
+              echo "Starting scheduled run at ${HOUR}:00 Kyiv time."
+              echo "should_run=true" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "Not a Kyiv restart slot; skipping."
+              echo "should_run=false" >> "$GITHUB_OUTPUT"
+              ;;
+          esac
+
   run-bot:
+    needs: schedule-gate
+    if: needs.schedule-gate.outputs.should_run == 'true'
+    concurrency:
+      group: phonescope-bot
+      cancel-in-progress: true
     # Leave room below GitHub's six-hour job limit.
     timeout-minutes: 350
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
-
-      - name: Check Kyiv schedule slot
-        if: github.event_name == 'schedule'
-        run: |
-          HOUR="$(TZ=Europe/Kyiv date +%H)"
-          case "$HOUR" in
-            04|10|16|22) echo "Starting scheduled run at ${HOUR}:00 Kyiv time." ;;
-            *) echo "This UTC trigger is not a Kyiv restart slot; exiting."; exit 0 ;;
-          esac
 
       - name: Set up Python
         uses: actions/setup-python@v5
