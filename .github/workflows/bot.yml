@@ -80,7 +80,7 @@ jobs:
           fi
 
           set +e
-          timeout --signal=TERM --kill-after=30s 5h45m python main.py
+          timeout --signal=TERM --kill-after=30s 20700s python main.py
           status=$?
           set -e
 
