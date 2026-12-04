@@ -10,7 +10,8 @@ Only submit numbers you are authorized to check. Search results and carrier meta
 ## Features
 - International number parsing via `phonenumbers` (supports +380, +7, +375 and other regions).
 - Country, validity, possible-number and number-type metadata.
-- Optional reputation provider interface (no provider enabled by default).
+- Optional public spam/reputation feed with report count, categories, source and update date (no provider enabled by default).
+- Safe Telegram username command that validates a public username and returns its t.me profile link; it does not collect private or historical identity data.
 - Telegram UI with lookup, help and recent masked history.
 - SQLite stores only a keyed digest and masked display, not the full submitted number.
 - Per-user cooldown and basic request validation.
@@ -40,7 +41,13 @@ pytest -q
 - `BOT_TOKEN`: required Telegram bot token.
 - `DATABASE_PATH`: SQLite path (default `data/phonescope.sqlite3`).
 - `LOOKUP_COOLDOWN_SECONDS`: per-user cooldown (default 5).
-- `REPUTATION_FEED_URL`: optional HTTPS JSON feed URL. The feed must contain public spam/reputation indicators only; see `sources/reputation.py`. Do not configure personal-data or breach/leak sources.
+- `REPUTATION_FEED_URL`: optional HTTPS JSON feed URL. The feed must contain public spam/reputation indicators only; see the schema below. Redirects and oversized responses are rejected. Do not configure personal-data or breach/leak sources.
+
+### Reputation feed format
+
+The configured endpoint should return JSON with a `numbers` object keyed by E.164 number. Each entry may contain `reported_spam` (boolean), `reports` (integer), `categories` (list), `source` and `updated_at`. Example: `{"numbers":{"+380501234567":{"reported_spam":true,"reports":4,"categories":["spam","scam"],"source":"Public feed","updated_at":"2026-12-01"}}}`.
+
+If no trusted public feed is configured, PhoneScope reports that reputation was not checked. A missing match is not proof that a number is safe.
 
 ## Disclaimer
 This software is an informational tool, not an identity-verification or law-enforcement system. Do not use it to harass, stalk, discriminate against, or make consequential decisions about people.
